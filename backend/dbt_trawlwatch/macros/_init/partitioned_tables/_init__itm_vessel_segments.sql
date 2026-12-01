@@ -31,7 +31,7 @@
             m  INT;
             partition_name TEXT;
             value_label    TEXT;
-            owner_name     TEXT := 'postgres';
+            owner_name     TEXT := 'ughyry1gmzkfpepukeyu';
             base_table     TEXT := 'itm_vessel_segments';
             qualified      TEXT := 'itm.itm_vessel_segments';
         BEGIN
@@ -151,7 +151,7 @@
         $$;
 
         ALTER FUNCTION itm.manage_itm_vessel_segments_partitions
-            OWNER TO postgres;
+            OWNER TO ughyry1gmzkfpepukeyu;
 
 {% endmacro %}
 
@@ -176,5 +176,5 @@
         $$;
 
         ALTER FUNCTION itm.ensure_itm_vessel_segments_future_partitions()
-            OWNER TO postgres;
+            OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}

@@ -32,7 +32,7 @@
     $$ LANGUAGE plpgsql;
 
     ALTER FUNCTION utils.safe_between(TIMESTAMPTZ, TIMESTAMPTZ, TIMESTAMPTZ)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
     -- utils.safe_between TS ---------------------------------------------------- */
     DROP FUNCTION IF EXISTS utils.safe_between(TIMESTAMP, TIMESTAMP, TIMESTAMP);
 
@@ -66,7 +66,7 @@
     $$ LANGUAGE plpgsql;
 
     ALTER FUNCTION utils.safe_between(TIMESTAMP, TIMESTAMP, TIMESTAMP)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 {% macro pguf__jsonb_coalesce() %}
@@ -87,5 +87,5 @@
     END;
     $$ LANGUAGE plpgsql;
     ALTER FUNCTION utils.jsonb_coalesce(JSONB, JSONB)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}

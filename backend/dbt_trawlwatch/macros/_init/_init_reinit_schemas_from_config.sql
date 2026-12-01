@@ -1,6 +1,6 @@
 {% macro reinit_schemas_with_grants(cascade=true) %}
   {% set schemas = var('dbt_schemas_to_init', []) %}
-  {% set grantee = env_var('POSTGRES_USER', 'postgres') %}
+  {% set grantee = env_var('POSTGRES_USER', 'ughyry1gmzkfpepukeyu') %}
 
   {% set statements = [] %}
 

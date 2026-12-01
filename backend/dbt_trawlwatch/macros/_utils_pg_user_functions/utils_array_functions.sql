@@ -19,7 +19,7 @@
     $BODY$;
 
     ALTER FUNCTION utils.array_diff(anyarray, anyarray)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 /* ----- utils.array_distinct ------------------------------------------------- */
@@ -30,7 +30,7 @@
         SELECT array_agg(DISTINCT x) FROM unnest($1) t(x);
     $f$ LANGUAGE SQL IMMUTABLE;
     ALTER FUNCTION utils.array_distinct(anyarray)
-        OWNER TO postgres; 
+        OWNER TO ughyry1gmzkfpepukeyu; 
 {% endmacro %}
 
 /* ----- utils.array_dmerge ------------------------------------------------- */
@@ -47,7 +47,7 @@
     COST 100
     IMMUTABLE PARALLEL UNSAFE;
     ALTER FUNCTION utils.array_dmerge(anyarray, anyarray)
-        OWNER TO postgres; 
+        OWNER TO ughyry1gmzkfpepukeyu; 
 {% endmacro %}
 
 /* ----- utils.array_in_both ------------------------------------------------- */
@@ -74,7 +74,7 @@
             END
     $$;
     ALTER FUNCTION utils.array_in_both(anyarray, anyarray)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 /* ----- utils.array_concat_uniq_agg ----------------------------------------- */
@@ -96,7 +96,7 @@
     INITCOND = '{}'
     );
     ALTER AGGREGATE utils.array_concat_uniq_agg(anyarray)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 /* ---- utils.array_intersect_agg ---------------------------------------------------- */

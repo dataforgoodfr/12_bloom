@@ -19,7 +19,7 @@
     $BODY$;
 
     ALTER FUNCTION utils.count_rows(text, text)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 /* ---- utils.analyze_table_onlimit ---------------------------------------------------------- */
@@ -61,7 +61,7 @@
     $BODY$;
 
     ALTER FUNCTION utils.analyze_table_onlimit(text, text, integer)
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
 
 {% macro pguf__get_excursion_details() %}
@@ -103,5 +103,5 @@ END;
 $$;
 
 ALTER FUNCTION utils.get_excursion_details(varchar, timestamptz, timestamptz)
-    OWNER TO postgres;
+    OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}

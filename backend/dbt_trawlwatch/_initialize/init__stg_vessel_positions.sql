@@ -32,7 +32,7 @@ DECLARE
     m  INT;
     partition_name TEXT;
     value_label    TEXT;
-    owner_name     TEXT := 'postgres';
+    owner_name     TEXT := 'ughyry1gmzkfpepukeyu';
     base_table     TEXT := 'stg_vessel_positions';
     qualified      TEXT := 'staging.stg_vessel_positions';
 BEGIN
@@ -101,7 +101,7 @@ END;
 $$;
 
 ALTER FUNCTION staging.manage_stg_vessel_positions_partitions
-    OWNER TO postgres;
+    OWNER TO ughyry1gmzkfpepukeyu;
 
 
 ------------------------- FUNCTION: staging.ensure_stg_vessel_positions_future_partitions() -------------------------
@@ -124,4 +124,4 @@ END;
 $$;
 
 ALTER FUNCTION staging.ensure_stg_vessel_positions_future_partitions()
-    OWNER TO postgres;
+    OWNER TO ughyry1gmzkfpepukeyu;

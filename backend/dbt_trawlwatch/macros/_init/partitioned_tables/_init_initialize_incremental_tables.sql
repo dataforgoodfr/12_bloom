@@ -29,5 +29,5 @@
     END;
     $$;
     ALTER PROCEDURE utils.dbt_initialize_incremental_tables()
-        OWNER TO postgres;
+        OWNER TO ughyry1gmzkfpepukeyu;
 {% endmacro %}
