@@ -112,8 +112,8 @@
         order by total_bytes desc;
 
         alter view admin.heaviest_objects
-            owner to ulf7g0ewqes1svjic5qf;
+            owner to postgres;
         alter view admin.project_weight_compare
-            owner to ulf7g0ewqes1svjic5qf;
+            owner to postgres;
 
 {% endmacro %} 

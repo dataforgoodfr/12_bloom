@@ -33,7 +33,7 @@
             m  INT;
             partition_name TEXT;
             value_label    TEXT;
-            owner_name     TEXT := 'ulf7g0ewqes1svjic5qf';
+            owner_name     TEXT := 'postgres';
             base_table     TEXT := 'itm_vessel_positions';
             qualified      TEXT := 'itm.itm_vessel_positions';
         BEGIN
@@ -140,7 +140,7 @@
         $$;
 
         ALTER FUNCTION itm.manage_itm_vessel_positions_partitions
-            OWNER TO ulf7g0ewqes1svjic5qf;
+            OWNER TO postgres;
 
 {% endmacro %}
 
@@ -165,6 +165,6 @@
         $$;
 
         ALTER FUNCTION itm.ensure_itm_vessel_positions_future_partitions()
-            OWNER TO ulf7g0ewqes1svjic5qf;
+            OWNER TO postgres;
 
 {% endmacro %}
