@@ -22,7 +22,7 @@
     materialized = 'incremental',
     incremental_strategy = 'microbatch',
     event_time = 'position_timestamp',
-    batch_size = var('default_microbatch_size', 'hour'),
+    batch_size = var('default_microbatch_size', 'day'),
     begin = '2024-05-01',
     unique_key = ['position_id', 'position_timestamp_month'],
     pre_hook="SELECT itm.ensure_itm_vessel_positions_future_partitions();",

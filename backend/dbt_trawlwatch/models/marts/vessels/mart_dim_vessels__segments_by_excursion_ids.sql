@@ -65,7 +65,4 @@ select
     is_in_zone_with_no_fishing_rights as in_zones_with_no_fishing_rights,
     segment_created_at as created_at
 from {{ ref('itm_vessel_segments') }}
-{% if is_incremental() %}
-where segment_end_at >= ( select coalesce(max(daysegments_date),'2001-01-01') from {{ this }} )
-{% endif %}
 order by vessel_id, daysegments_date, segment_start_at asc
