@@ -24,7 +24,7 @@
     unique_key=['excursion_id', 'segment_end_at'],
     incremental_strategy = 'microbatch',
     event_time = 'segment_start_at',
-    batch_size = var('default_microbatch_size', 'hour'),
+    batch_size = var('default_microbatch_size', 'day'),
     begin = '2024-01-01',
     tags=['itm', 'vessel', 'segments'],
     indexes=[
