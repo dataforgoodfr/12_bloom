@@ -110,14 +110,10 @@ previous_positions AS (
          this.position_point,
          TRUE AS rn               
   FROM {{ this }} as this
-  inner join (
-    SELECT vessel_id as vessel_id_ld, max(position_timestamp_day) as ts_day_ld from {{ this }} 
-    {% if is_incremental() %}
-    where position_timestamp < (select start_batch from get_start_batch)
-    {% endif %}
-    group by vessel_id
-  ) ld 
-	on (this.vessel_id, this.position_timestamp_day) = (ld.vessel_id_ld, ld.ts_day_ld)
+  where TRUE
+  {% if is_incremental() %}
+    and this.position_timestamp < (select start_batch from get_start_batch)
+  {% endif %}
   {{ MMSI_filter }}
   ORDER BY this.vessel_id, this.position_timestamp DESC
 ),
