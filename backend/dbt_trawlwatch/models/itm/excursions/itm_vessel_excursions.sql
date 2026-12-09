@@ -50,7 +50,7 @@ itm_vessel_excursions_events as ( -- Positions des navires filtrées : 1 par tim
     from ( select * from {{ ref('itm_vessel_positions') }} ) as itm_vessel_positions
     where (is_excursion_end = true or is_excursion_start = true or is_first_position = true)
     {% if is_incremental() %}
-        and position_itm_created_at >= (select max(excursion_position_itm_created_at) from {{ this }})
+        and position_itm_created_at >= (select max(coalesce(excursion_position_itm_created_at, '2000-01-01')) from {{ this }})
     {% endif %}
     order by vessel_id, position_timestamp
 
