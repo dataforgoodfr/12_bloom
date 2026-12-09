@@ -38,7 +38,7 @@ last_id as ( -- Obtenir l'id de la dernière remontée AIS par MMSI
 
     {% if is_incremental() %}
     WHERE created_at > (
-      SELECT MAX(position_ais_created_at__raw_max)
+      SELECT coalesce(MAX(position_ais_created_at__raw_max), '2000-01-01')
       FROM {{ this }}
     )
     {% endif %}
@@ -93,7 +93,7 @@ get_lastid_infos as ( -- Récupérer les infos des MMSI plus ancien que last_ret
 
     {% if is_incremental() %}
         WHERE ais.created_at > (
-        SELECT MAX(position_ais_created_at__raw_max)
+        SELECT coalesce(MAX(position_ais_created_at__raw_max), '2000-01-01')
         FROM {{ this }}
         )
     {% endif %}

@@ -27,7 +27,7 @@ with all_configs as (
         s.created_at
     from {{ source('kpler', 'kpler_ais_data') }} s
     {% if is_incremental() %}
-        where s.created_at >= (select max(last_seen) from {{ this }})
+        where s.created_at >= (select coalesce(MAX(last_seen), '2000-01-01') from {{ this }})
     {% endif %}
 ),
 

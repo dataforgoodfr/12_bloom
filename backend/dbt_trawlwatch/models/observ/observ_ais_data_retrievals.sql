@@ -30,7 +30,7 @@ ais_data_retrievals as (
     from {{ source('kpler', 'kpler_ais_data') }}
     where created_at is not null
     {% if is_incremental() %}
-        and created_at > (select max(ais_retrieval_ts) from {{ this }})
+        and created_at > (select coalesce(MAX(ais_retrieval_ts), '2000-01-01') from {{ this }})
     {% endif %}
     group by created_at
 )

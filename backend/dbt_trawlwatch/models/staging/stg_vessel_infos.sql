@@ -48,7 +48,7 @@ ais_daily_configs as (
         cast(vessel_length as text) as vessel_length
     from {{ source('kpler', 'kpler_ais_data') }}
     {% if is_incremental() %}
-        where created_at > (select max(stg_vessel_infos_created_at) from {{ this }})
+        where created_at > (select coalesce(MAX(stg_vessel_infos_created_at), '2000-01-01') from {{ this }})
     {% endif %}
     order by vessel_mmsi, position_timestamp_day, ais_message_retrieved_at_day
 ),

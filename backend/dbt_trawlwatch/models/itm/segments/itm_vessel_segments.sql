@@ -31,11 +31,8 @@
         {'columns': ['segment_id'], 'type': 'btree'},
         {'columns': ['vessel_id'], 'type': 'btree'},
         {'columns': ['segment_start_at'], 'type': 'btree'},
-        {'columns': ['segment_start_position_id'], 'type': 'btree'},
-        {'columns': ['segment_end_position_id'], 'type': 'btree'},
         {'columns': ['segment_end_at'], 'type': 'btree'},
         {'columns': ['segment_duration'], 'type': 'btree'},
-        {'columns': ['segment_distance'], 'type': 'btree'},   
         {'columns': ['excursion_id'], 'type': 'btree'},
         {'columns': ['zone_ids'], 'type': 'btree'},
         {'columns': ['zone_categories'], 'type': 'btree'},
@@ -49,7 +46,6 @@
         {'columns': ['segment_position_end'], 'type': 'gist'},
         {'columns': ['segment_line'], 'type': 'gist'}
     ],
-    pre_hook="SELECT itm.ensure_itm_vessel_segments_future_partitions();"
 ) }}
 
 -- Gestion des run à partir d'une liste de MMSI

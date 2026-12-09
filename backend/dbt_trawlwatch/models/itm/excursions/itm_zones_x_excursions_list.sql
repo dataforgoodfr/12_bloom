@@ -36,7 +36,7 @@ excursions as (
         excursion_position_itm_created_at
     from {{ ref('itm_vessel_excursions_details') }} 
     {% if is_incremental() %}
-    where excursion_position_itm_created_at >= (select max(excursion_position_itm_created_at) from {{ this }})
+    where excursion_position_itm_created_at >= (select coalesce(MAX(excursion_position_itm_created_at), '2000-01-01') from {{ this }})
     {% endif %}
 
 ),
