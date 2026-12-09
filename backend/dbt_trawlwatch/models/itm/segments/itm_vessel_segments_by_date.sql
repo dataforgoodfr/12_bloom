@@ -19,7 +19,7 @@
     enabled = true,
     materialized = 'incremental',
     incremental_strategy = 'microbatch',
-    event_time = 'position_timestamp',
+    event_time = 'daysegments_date',
     batch_size = batchsize,
     begin = '2024-05-01',
     unique_key = ['vessel_id', 'excursion_id','daysegments_date','segment_type'],
