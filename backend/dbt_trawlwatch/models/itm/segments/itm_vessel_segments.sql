@@ -23,16 +23,19 @@
     materialized='incremental',
     unique_key=['excursion_id', 'segment_end_at'],
     incremental_strategy = 'microbatch',
-    event_time = 'segment_start_at',
-    batch_size = var('default_microbatch_size', 'day'),
+    event_time = 'segment_end_at',
+    batch_size = var('default_microbatch_size', 'hour'),
     begin = '2024-01-01',
     tags=['itm', 'vessel', 'segments'],
     indexes=[
         {'columns': ['segment_id'], 'type': 'btree'},
         {'columns': ['vessel_id'], 'type': 'btree'},
         {'columns': ['segment_start_at'], 'type': 'btree'},
+        {'columns': ['segment_start_position_id'], 'type': 'btree'},
+        {'columns': ['segment_end_position_id'], 'type': 'btree'},
         {'columns': ['segment_end_at'], 'type': 'btree'},
         {'columns': ['segment_duration'], 'type': 'btree'},
+        {'columns': ['segment_distance'], 'type': 'btree'},
         {'columns': ['excursion_id'], 'type': 'btree'},
         {'columns': ['zone_ids'], 'type': 'btree'},
         {'columns': ['zone_categories'], 'type': 'btree'},
@@ -46,6 +49,7 @@
         {'columns': ['segment_position_end'], 'type': 'gist'},
         {'columns': ['segment_line'], 'type': 'gist'}
     ],
+    pre_hook="SELECT itm.ensure_itm_vessel_segments_future_partitions();"
 ) }}
 
 -- Gestion des run à partir d'une liste de MMSI
@@ -59,7 +63,7 @@
 
 with 
 
-vessel_positions as (
+vessel_positions_in_batch as (
     select
     pos.position_id,
     pos.position_timestamp,
@@ -96,6 +100,7 @@ vessel_positions as (
 
     -- PREV
     pos.position_id_prev,
+    pos.position_timestamp_prev,
 
     -- METRICS
     --pos.time_diff_s, -- Temps écoulé entre la position courante et la précédente (en secondes)
@@ -116,6 +121,54 @@ vessel_positions as (
         on pos.vessel_id = exc.vessel_id
         and utils.safe_between(pos.position_timestamp, exc.excursion_start_position_timestamp, exc.excursion_end_position_timestamp)
     {{ MMSI_filter }}
+),
+
+vessel_position_context_ids as (
+    select
+        excursion_id,
+        position_id,
+        position_timestamp_month,
+        TRUE as is_excursion_position
+    from vessel_positions_in_batch vpb1
+
+    union all
+
+    select
+        excursion_id,
+        position_id_prev as position_id,
+        to_char(position_timestamp_prev, 'YYYYMM') as position_timestamp_month,
+        FALSE as is_excursion_position
+    from vessel_positions_in_batch vpb2
+    where position_id_prev is not NULL
+        and position_timestamp_prev is not NULL
+),
+
+vessel_position_context as (
+    select
+        excursion_id,
+        position_id,
+        position_timestamp_month,
+        bool_or(is_excursion_position) as is_excursion_position
+    from vessel_position_context_ids
+    group by excursion_id, position_id, position_timestamp_month
+),
+
+vessel_positions as (
+    select
+        pos.*,
+        exc.excursion_id,
+        exc.excursion_start_position_timestamp,
+        exc.excursion_end_position_timestamp,
+        exc.excursion_status,
+        coalesce(pos.position_id = exc.excursion_start_position_id, FALSE) as is_excursion_start,
+        coalesce(pos.position_id = exc.excursion_end_position_id, FALSE) as is_excursion_end,
+        context_ids.is_excursion_position
+    from vessel_position_context as context_ids
+    inner join {{ ref('itm_vessel_positions').render() }} as pos
+        on pos.position_id = context_ids.position_id
+        and pos.position_timestamp_month = context_ids.position_timestamp_month
+    inner join {{ ref('itm_vessel_excursions') }} as exc
+        on context_ids.excursion_id = exc.excursion_id
 ),
 
 vessel_positions_w_flag as (
@@ -148,7 +201,7 @@ pos_w_zones as (
 
     from vessel_positions_w_flag as pos
 
-    left join (select * from {{ ref('itm_vessel_positions_x_zones') }} ) as p_zones
+    left join (select * from {{ ref('itm_vessel_positions_x_zones').render() }} ) as p_zones
         on (pos.vessel_id, pos.position_id) = (p_zones.vessel_id, p_zones.position_id)
 
 
@@ -227,8 +280,6 @@ position_and_position_prev as ( --Récupération de la position précédente pou
     select 
         pos_w_r.*,
         --pos_w_r_prev.position_id as position_id_prev,
-        pos_w_r_prev.position_timestamp as position_timestamp_prev,
-        pos_w_r_prev.position_point as position_point_prev,
         pos_w_r_prev.vessel_flag as vessel_flag_prev,
         pos_w_r_prev.excursion_id as excursion_id_prev,
         pos_w_r_prev.excursion_start_position_timestamp as excursion_start_position_timestamp_prev,
@@ -248,7 +299,8 @@ position_and_position_prev as ( --Récupération de la position précédente pou
     left join evaluate_fishing_rights_for_position  as pos_w_r_prev
         on pos_w_r.position_id_prev = pos_w_r_prev.position_id
         and pos_w_r.excursion_id = pos_w_r_prev.excursion_id
-    where pos_w_r.position_id_prev is not NULL -- On ne garde que les positions pour lesquelles on a une position précédente
+    where pos_w_r.position_id_prev is not NULL
+        and pos_w_r.is_excursion_position -- Les positions ajoutées uniquement pour le contexte ne créent pas de segment
 ),
 
 segment_construction as (
