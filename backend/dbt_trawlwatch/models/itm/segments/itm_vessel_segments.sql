@@ -23,7 +23,7 @@
     materialized='incremental',
     unique_key=['excursion_id', 'segment_end_at'],
     incremental_strategy = 'microbatch',
-    event_time = 'segment_end_at',
+    event_time = 'segment_start_at',
     batch_size = var('default_microbatch_size', 'hour'),
     begin = '2024-01-01',
     tags=['itm', 'vessel', 'segments'],
@@ -35,7 +35,7 @@
         {'columns': ['segment_end_position_id'], 'type': 'btree'},
         {'columns': ['segment_end_at'], 'type': 'btree'},
         {'columns': ['segment_duration'], 'type': 'btree'},
-        {'columns': ['segment_distance'], 'type': 'btree'},
+        {'columns': ['segment_distance'], 'type': 'btree'},   
         {'columns': ['excursion_id'], 'type': 'btree'},
         {'columns': ['zone_ids'], 'type': 'btree'},
         {'columns': ['zone_categories'], 'type': 'btree'},
@@ -66,10 +66,39 @@ with
 vessel_positions_in_batch as (
     select
     pos.position_id,
+    pos.position_id_prev,
+    pos.position_timestamp_prev
+    from (select * from  itm.itm_vessel_positions ) as pos
+    -- On conserve uniquement les positions correspondant à des excursions
+    inner join ( select * from itm.itm_vessel_excursions ) as exc
+        on pos.vessel_id = exc.vessel_id
+        and utils.safe_between(pos.position_timestamp, exc.excursion_start_position_timestamp, exc.excursion_end_position_timestamp)
+        where pos.position_timestamp > '2026-12-10 14:48:37.000 +0100'
+    {{ MMSI_filter }}
+),
+
+vessel_position_prev as (
+    select
+        vpb1.position_id_prev as position_id
+    from vessel_positions_in_batch vpb1
+    left join vessel_positions_in_batch vpb2
+    on vpb1.position_id_prev = vpb2.position_id
+    where vpb2.position_id is null and vpb1.position_id_prev is not NULL
+        and vpb1.position_timestamp_prev is not null
+),
+
+required_positions as (
+	select * from vessel_position_prev
+	union all
+	select position_id from vessel_positions_in_batch
+),
+
+vessel_positions as (
+    select 
+    pos.position_id,
     pos.position_timestamp,
     pos.position_timestamp_day,
     pos.position_timestamp_month,
-
     pos.position_mmsi,
     pos.vessel_id,
     pos.position_latitude,
@@ -78,97 +107,42 @@ vessel_positions_in_batch as (
     pos.position_speed,
     pos.position_course,
     pos.position_heading,
-
     pos.is_last_position, -- La position courante est-elle la dernière connue ?
     pos.is_first_position, -- La position courante est-elle la première connue ?
     pos.is_same_position, -- La position courante est-elle identique à la précédente ?
-
     pos.is_in_port, -- La position courante est-elle dans un port ?
     pos.is_same_port, -- La position courante est-elle dans le même port que la précédente ?
     pos.port_id, -- Le port dans lequel se trouve la position courante
     pos.port_exited, -- Le port dans lequel se trouvait la position précédente
-
     pos.position_status, -- Statut de la position courante
-
     coalesce(pos.position_id = exc.excursion_start_position_id, FALSE) as is_excursion_start, -- La position courante débute-t-elle une excursion ?
     coalesce(pos.position_id = exc.excursion_end_position_id, FALSE) as is_excursion_end, -- La position courante termine-t-elle une excursion ?
-
     pos.position_point, -- Position géographique de la position courante
-
     pos.position_itm_created_at, -- Date de création de la position dans la base de données (cette table)
     pos.nb_ais_messages,
-
     -- PREV
     pos.position_id_prev,
-    pos.position_timestamp_prev,
-
+    pos.position_timestamp_prev as source_position_timestamp_prev,
     -- METRICS
     --pos.time_diff_s, -- Temps écoulé entre la position courante et la précédente (en secondes)
     --pos.time_diff_h, -- Temps écoulé entre la position courante et la précédente (  en heures)
     --pos.distance_m, -- Distance euclidienne entre la position courante et la précédente (en mètres)
     --distance_km, -- Distance euclidienne entre la position courante et la précédente (en kilomètres)
     --pos.distance_mi, -- Distance euclidienne entre la position courante et la précédente (en milles marins)
-
     exc.excursion_id,
     exc.excursion_start_position_timestamp,
     exc.excursion_end_position_timestamp,
     exc.excursion_status
-
-    from (select * from {{ ref('itm_vessel_positions') }} ) as pos
-
+    from (
+	    select ivp.* from required_positions rp
+		left join itm.itm_vessel_positions ivp 
+		on rp.position_id = ivp.position_id 
+    ) as pos
     -- On conserve uniquement les positions correspondant à des excursions
-    inner join ( select * from {{ ref('itm_vessel_excursions') }} ) as exc
+    inner join ( select * from itm.itm_vessel_excursions ) as exc
         on pos.vessel_id = exc.vessel_id
         and utils.safe_between(pos.position_timestamp, exc.excursion_start_position_timestamp, exc.excursion_end_position_timestamp)
-    {{ MMSI_filter }}
-),
-
-vessel_position_context_ids as (
-    select
-        excursion_id,
-        position_id,
-        position_timestamp_month,
-        TRUE as is_excursion_position
-    from vessel_positions_in_batch vpb1
-
-    union all
-
-    select
-        excursion_id,
-        position_id_prev as position_id,
-        to_char(position_timestamp_prev, 'YYYYMM') as position_timestamp_month,
-        FALSE as is_excursion_position
-    from vessel_positions_in_batch vpb2
-    where position_id_prev is not NULL
-        and position_timestamp_prev is not NULL
-),
-
-vessel_position_context as (
-    select
-        excursion_id,
-        position_id,
-        position_timestamp_month,
-        bool_or(is_excursion_position) as is_excursion_position
-    from vessel_position_context_ids
-    group by excursion_id, position_id, position_timestamp_month
-),
-
-vessel_positions as (
-    select
-        pos.*,
-        exc.excursion_id,
-        exc.excursion_start_position_timestamp,
-        exc.excursion_end_position_timestamp,
-        exc.excursion_status,
-        coalesce(pos.position_id = exc.excursion_start_position_id, FALSE) as is_excursion_start,
-        coalesce(pos.position_id = exc.excursion_end_position_id, FALSE) as is_excursion_end,
-        context_ids.is_excursion_position
-    from vessel_position_context as context_ids
-    inner join {{ ref('itm_vessel_positions').render() }} as pos
-        on pos.position_id = context_ids.position_id
-        and pos.position_timestamp_month = context_ids.position_timestamp_month
-    inner join {{ ref('itm_vessel_excursions') }} as exc
-        on context_ids.excursion_id = exc.excursion_id
+        where pos.position_timestamp > '2026-12-10 14:48:37.000 +0100'
 ),
 
 vessel_positions_w_flag as (
@@ -201,7 +175,7 @@ pos_w_zones as (
 
     from vessel_positions_w_flag as pos
 
-    left join (select * from {{ ref('itm_vessel_positions_x_zones').render() }} ) as p_zones
+    left join (select * from {{ ref('itm_vessel_positions_x_zones') }} ) as p_zones
         on (pos.vessel_id, pos.position_id) = (p_zones.vessel_id, p_zones.position_id)
 
 
@@ -280,6 +254,8 @@ position_and_position_prev as ( --Récupération de la position précédente pou
     select 
         pos_w_r.*,
         --pos_w_r_prev.position_id as position_id_prev,
+        pos_w_r_prev.position_timestamp as position_timestamp_prev,
+        pos_w_r_prev.position_point as position_point_prev,
         pos_w_r_prev.vessel_flag as vessel_flag_prev,
         pos_w_r_prev.excursion_id as excursion_id_prev,
         pos_w_r_prev.excursion_start_position_timestamp as excursion_start_position_timestamp_prev,
@@ -299,8 +275,7 @@ position_and_position_prev as ( --Récupération de la position précédente pou
     left join evaluate_fishing_rights_for_position  as pos_w_r_prev
         on pos_w_r.position_id_prev = pos_w_r_prev.position_id
         and pos_w_r.excursion_id = pos_w_r_prev.excursion_id
-    where pos_w_r.position_id_prev is not NULL
-        and pos_w_r.is_excursion_position -- Les positions ajoutées uniquement pour le contexte ne créent pas de segment
+    where pos_w_r.position_id_prev is not NULL -- On ne garde que les positions pour lesquelles on a une position précédente
 ),
 
 segment_construction as (
