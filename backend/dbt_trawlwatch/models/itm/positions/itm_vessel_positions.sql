@@ -96,7 +96,7 @@ get_start_batch as ( -- Récupération de la date de début du microbatch
 {% endif %}
 
 previous_positions AS (
-  SELECT DISTINCT ON (this.vessel_id)
+  SELECT distinct on (vessel_id)
          this.position_id,
          this.position_timestamp,
          this.position_mmsi,
@@ -111,15 +111,14 @@ previous_positions AS (
          TRUE AS rn               
   FROM {{ this }} as this
   inner join (
-    SELECT vessel_id as vessel_id_ld, max(position_timestamp_day) as ts_day_ld from {{ this }} 
-    {% if is_incremental() %}
+    SELECT vessel_id as vessel_id_ld, max(position_timestamp_day) as ts_day_ld, max(position_timestamp_day) - INTERVAL '1' DAY as ts_day_before_ld from {{ this }} 
     where position_timestamp < (select start_batch from get_start_batch)
-    {% endif %}
     group by vessel_id
   ) ld 
-	on (this.vessel_id, this.position_timestamp_day) = (ld.vessel_id_ld, ld.ts_day_ld)
-  {{ MMSI_filter }}
-  ORDER BY this.vessel_id, this.position_timestamp DESC
+	on (this.vessel_id, this.position_timestamp_day) = (ld.vessel_id_ld, ld.ts_day_ld) or (this.vessel_id, this.position_timestamp_day) = (ld.vessel_id_ld, ld.ts_day_before_ld)
+  	where this.position_timestamp < (select start_batch from get_start_batch)
+    {{ MMSI_filter }}
+	ORDER BY this.vessel_id, this.position_timestamp DESC
 ),
 
 raw_vessel_positions as ( -- Données remontées par le microbatch sur stg_vessel_positions
