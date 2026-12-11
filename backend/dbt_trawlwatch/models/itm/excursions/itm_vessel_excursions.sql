@@ -180,7 +180,7 @@ join_it as ( -- Jointure des positions de début et de fin d'excursion
             when exc_start.excursion_start_port_id != exc_end.excursion_end_port_id then false
         end as excursion_is_loop,
 
-        case when exc_start.excursion_start_position_itm_created_at > exc_end.excursion_end_position_itm_created_at then exc_start.excursion_start_position_itm_created_at
+        case when exc_start.excursion_start_position_itm_created_at > coalesce(exc_end.excursion_end_position_itm_created_at, '2001-01-01') then exc_start.excursion_start_position_itm_created_at
         else exc_end.excursion_end_position_itm_created_at end as excursion_position_itm_created_at -- Date de création de l'excursion (la plus récente des 2 positions)
 
 	from start_list as exc_start
