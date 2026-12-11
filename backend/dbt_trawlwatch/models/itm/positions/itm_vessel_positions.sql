@@ -96,7 +96,7 @@ get_start_batch as ( -- Récupération de la date de début du microbatch
 {% endif %}
 
 previous_positions AS (
-  SELECT DISTINCT ON (this.vessel_id)
+  SELECT 
          this.position_id,
          this.position_timestamp,
          this.position_mmsi,
