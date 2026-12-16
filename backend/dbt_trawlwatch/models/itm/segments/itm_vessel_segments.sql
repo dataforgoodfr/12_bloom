@@ -60,66 +60,71 @@
   {% set MMSI_filter = "" %}
 {% endif %}
 
-
-with 
-
-vessel_positions as (
+ with vessel_positions as (
     select
     pos.position_id,
     pos.position_timestamp,
     pos.position_timestamp_day,
     pos.position_timestamp_month,
-
     pos.position_mmsi,
     pos.vessel_id,
-    pos.position_latitude,
-    pos.position_longitude,
     pos.position_rot,
     pos.position_speed,
     pos.position_course,
     pos.position_heading,
-
     pos.is_last_position, -- La position courante est-elle la dernière connue ?
-    pos.is_first_position, -- La position courante est-elle la première connue ?
-    pos.is_same_position, -- La position courante est-elle identique à la précédente ?
-
-    pos.is_in_port, -- La position courante est-elle dans un port ?
-    pos.is_same_port, -- La position courante est-elle dans le même port que la précédente ?
-    pos.port_id, -- Le port dans lequel se trouve la position courante
-    pos.port_exited, -- Le port dans lequel se trouvait la position précédente
-
-    pos.position_status, -- Statut de la position courante
-
-    coalesce(pos.position_id = exc.excursion_start_position_id, FALSE) as is_excursion_start, -- La position courante débute-t-elle une excursion ?
-    coalesce(pos.position_id = exc.excursion_end_position_id, FALSE) as is_excursion_end, -- La position courante termine-t-elle une excursion ?
-
     pos.position_point, -- Position géographique de la position courante
-
-    pos.position_itm_created_at, -- Date de création de la position dans la base de données (cette table)
-    pos.nb_ais_messages,
-
-    -- PREV
     pos.position_id_prev,
-
-    -- METRICS
-    --pos.time_diff_s, -- Temps écoulé entre la position courante et la précédente (en secondes)
-    --pos.time_diff_h, -- Temps écoulé entre la position courante et la précédente (  en heures)
-    --pos.distance_m, -- Distance euclidienne entre la position courante et la précédente (en mètres)
-    --distance_km, -- Distance euclidienne entre la position courante et la précédente (en kilomètres)
-    --pos.distance_mi, -- Distance euclidienne entre la position courante et la précédente (en milles marins)
-
-    exc.excursion_id,
-    exc.excursion_start_position_timestamp,
-    exc.excursion_end_position_timestamp,
-    exc.excursion_status
-
+    exc.excursion_id
     from (select * from {{ ref('itm_vessel_positions') }} ) as pos
-
     -- On conserve uniquement les positions correspondant à des excursions
-    inner join ( select * from {{ ref('itm_vessel_excursions') }} ) as exc
+    inner join ( select * from  {{ ref('itm_vessel_excursions') }} )  as exc
         on pos.vessel_id = exc.vessel_id
         and utils.safe_between(pos.position_timestamp, exc.excursion_start_position_timestamp, exc.excursion_end_position_timestamp)
     {{ MMSI_filter }}
+),
+get_start_batch as ( -- Récupération de la date de début du microbatch
+    select min(position_timestamp) as start_batch
+    from vessel_positions
+),
+
+prev_batch_pos as (
+select distinct on(vessel_id, excursion_id)
+	SPLIT_PART(this.segment_id, '_endat_', 2) as position_id,	
+	this.segment_end_at as position_timestamp,
+	this.segment_ends_at_day as position_timestamp_day,
+	this.segment_ends_at_month as position_timestamp_month,
+	cast(null as int) as position_mmsi,
+	this.vessel_id,
+	this.segment_rot_at_end as position_rot,
+	this.segment_speed_at_end as position_speed,
+	this.segment_course_at_end as position_course,
+	this.segment_heading_at_end as position_heading,
+	case 
+		when this.is_last_vessel_segment is true then true 
+		else false
+	end as is_last_position,
+	this.segment_position_end as position_point,
+	concat(this.vessel_id, '_', to_char(this.segment_start_at, 'YYYYMMDD_HH24MISS')) as position_id_prev,
+	this.excursion_id
+	from {{ this }} this
+inner join (
+    SELECT vessel_id as vessel_id_ld, excursion_id as excursion_id_ld ,max(segment_ends_at_day) as seg_end_day_ld, max(segment_ends_at_day) - INTERVAL '1' DAY as seg_end_day_before_ld from {{this}}
+    where segment_end_at < (select start_batch from get_start_batch)
+    group by vessel_id, excursion_id
+  ) ld 
+	on (this.vessel_id, this.excursion_id ,this.segment_ends_at_day) = (ld.vessel_id_ld, ld.excursion_id_ld, ld.seg_end_day_ld) or (this.vessel_id, this.excursion_id, this.segment_ends_at_day) = (ld.vessel_id_ld, ld.excursion_id_ld, ld.seg_end_day_before_ld)
+  	inner join {{ ref('itm_vessel_excursions') }} as exc
+    on this.vessel_id = exc.vessel_id
+    and utils.safe_between(this.segment_end_at, exc.excursion_start_position_timestamp, exc.excursion_end_position_timestamp)
+	where this.segment_end_at  < (select start_batch from get_start_batch)
+	ORDER BY this.vessel_id, this.excursion_id, this.segment_end_at DESC
+),
+
+all_positions as (
+select * from vessel_positions 
+union all
+select * from prev_batch_pos 
 ),
 
 vessel_positions_w_flag as (
@@ -127,7 +132,7 @@ vessel_positions_w_flag as (
         vpos.*,
         vflag.vessel_flag--,
         --vflag_prev.vessel_flag as vessel_flag_prev
-    from vessel_positions as vpos
+    from all_positions as vpos
     left join lateral ( -- Récupération du pavillon du navire à la position courante
         select f.vessel_flag
         from {{ ref('itm_vessel_flags') }} as f
@@ -235,9 +240,6 @@ position_and_position_prev as ( --Récupération de la position précédente pou
         pos_w_r_prev.position_point as position_point_prev,
         pos_w_r_prev.vessel_flag as vessel_flag_prev,
         pos_w_r_prev.excursion_id as excursion_id_prev,
-        pos_w_r_prev.excursion_start_position_timestamp as excursion_start_position_timestamp_prev,
-        pos_w_r_prev.excursion_end_position_timestamp as excursion_end_position_timestamp_prev,
-        pos_w_r_prev.excursion_status as excursion_status_prev,
         pos_w_r_prev.fishing_rights as fishing_rights_prev,
 		pos_w_r_prev.flags_with_fishing_rights_on_position as flags_with_fishing_rights_on_position_prev,
         pos_w_r_prev.zone_ids as zone_ids_prev,
