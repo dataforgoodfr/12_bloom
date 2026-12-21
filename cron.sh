@@ -9,3 +9,5 @@ cd ${APP_HOME}/backend/dbt_trawlwatch
 
 dbt deps
 dbt run
+
+python -m check_logs

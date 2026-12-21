@@ -13,7 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from pydantic import ValidationError
 import argparse
+import logfire
 
+logfire.configure()
 
 class GetVesselsFromKplerUseCase:
     def __init__(self) -> None:
@@ -82,15 +84,19 @@ class GetVesselsFromKplerUseCase:
                             session.commit()
                 else:
                     logger.info(f'Le temps écoulé depuis le dernier chargement est inférieur à la période d\'interrogation {settings.api_pooling_period}')
-            
+                    logfire.info(f'Le temps écoulé depuis le dernier chargement est inférieur à la période d\'interrogation {settings.api_pooling_period}')
         except ValidationError as e:
             logger.error("Erreur de validation des données JSON")
+            logfire.error("Erreur de validation des données JSON", attributes={"status":"error"})
             logger.error(e.errors())
+            logfire.error(e.errors())
             raise e
         except Exception as e:
             logger.error("Echec de l'appel API", exc_info=e)
+            logfire.error("Echec de l'appel API", exc_info=e, attributes={"status":"error"})
             raise e
         logger.info(f"{len(orm_data)} données chargées")
+        logfire.info(f"{len(orm_data)} données chargées", attributes={"status":"success"})
         session.close()
 
     async def get_latest_ais_messages(self, vessels: list[Vessel]):
@@ -126,9 +132,12 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     time_start = perf_counter()
-    logger.info("DEBUT - Chargement des données JSON depuis l'API Kpler")
-    asyncio.run(main(args.dump_path))
-    time_end = perf_counter()
-    duration = time_end - time_start
-    logger.info(f"FIN - Chargement des données depuis l'API Kpler en {duration:.2f}s")
-
+    with logfire.span(f"Create Kpler AIS messages") as span:
+        logger.info("DEBUT - Chargement des données JSON depuis l'API Kpler")
+        logfire.info("DEBUT - Chargement des données JSON depuis l'API Kpler")
+        asyncio.run(main(args.dump_path))
+        time_end = perf_counter()
+        duration = time_end - time_start
+        logger.info(f"FIN - Chargement des données depuis l'API Kpler en {duration:.2f}s")
+        logfire.info(f"FIN - Chargement des données depuis l'API Kpler en {duration:.2f}s")
+        span.set_attribute("status", "success")
