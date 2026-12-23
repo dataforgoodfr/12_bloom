@@ -15,7 +15,7 @@
     [[[NE PAS UTILISER dbt run --full-refresh]]] sur ce modèle, car cela détruirait le partitionnement
     Pour une régénération complète : SELECT itm.manage_itm_vessel_segments_partitions(start_year,end_year, full_rebuild=true) (si changement de structure)
     puis dbt run --select itm_vessel_segments+ --event-time-start "2024-05-01" --event-time-end "<<<remplacer par : today + 1 day>>>" --vars '{default_microbatch_size: "day"}'
-
+ 
 */
 
 {{ config(
@@ -23,7 +23,7 @@
     materialized='incremental',
     unique_key=['excursion_id', 'segment_end_at'],
     incremental_strategy = 'microbatch',
-    event_time = 'segment_start_at',
+    event_time = 'segment_end_at',
     batch_size = var('default_microbatch_size', 'hour'),
     begin = '2024-01-01',
     tags=['itm', 'vessel', 'segments'],
@@ -35,7 +35,7 @@
         {'columns': ['segment_end_position_id'], 'type': 'btree'},
         {'columns': ['segment_end_at'], 'type': 'btree'},
         {'columns': ['segment_duration'], 'type': 'btree'},
-        {'columns': ['segment_distance'], 'type': 'btree'},   
+        {'columns': ['segment_distance'], 'type': 'btree'},  
         {'columns': ['excursion_id'], 'type': 'btree'},
         {'columns': ['zone_ids'], 'type': 'btree'},
         {'columns': ['zone_categories'], 'type': 'btree'},
@@ -61,10 +61,30 @@
 {% endif %}
 
 
-with 
+with
+
+batch_positions as ( -- Positions du batch (filtrées par dbt) : les arrivées des segments
+    select * from {{ ref('itm_vessel_positions') }}
+),
+
+positions_to_read as ( -- Positions du batch + positions de départ situées avant le batch
+    select *, TRUE as is_in_batch from batch_positions
+
+    union all
+
+    -- .render() désactive le filtre temporel de dbt, pour retrouver le départ quelle que soit son ancienneté
+    select prev.*, FALSE as is_in_batch
+    from {{ ref('itm_vessel_positions').render() }} as prev
+    where prev.position_id in (
+        select position_id_prev from batch_positions
+        except
+        select position_id from batch_positions
+    )
+),
 
 vessel_positions as (
     select
+    pos.is_in_batch, -- La position appartient-elle au batch ? (FALSE : sert uniquement de départ)
     pos.position_id,
     pos.position_timestamp,
     pos.position_timestamp_day,
@@ -113,7 +133,7 @@ vessel_positions as (
     exc.excursion_end_position_timestamp,
     exc.excursion_status
 
-    from (select * from {{ ref('itm_vessel_positions') }} ) as pos
+    from positions_to_read as pos
 
     -- On conserve uniquement les positions correspondant à des excursions
     inner join ( select * from {{ ref('itm_vessel_excursions') }} ) as exc
@@ -149,10 +169,11 @@ pos_w_zones as (
         prev_zones.zone_id as zone_id_prev,
         prev_zones.zone_category as zone_category_prev,
         prev_zones.zone_sub_category as zone_sub_category_prev*/
-
+ 
     from vessel_positions_w_flag as pos
 
-    left join (select * from {{ ref('itm_vessel_positions_x_zones') }} ) as p_zones
+    -- .render() : les zones des positions de départ peuvent aussi être antérieures au batch
+    left join {{ ref('itm_vessel_positions_x_zones').render() }} as p_zones
         on (pos.vessel_id, pos.position_id) = (p_zones.vessel_id, p_zones.position_id)
 
 
@@ -163,7 +184,7 @@ pos_w_zones as (
 
 get_fishing_beneficiaries as ( -- Charger les pavillons bénéficiaires de droits pêche dans les zones
     select
-        zone_id, 
+        zone_id,
         zone_category,
         zone_sub_category,
         case -- Déterminer la famille de droits de pêche en fonction de la catégorie de zone
@@ -182,19 +203,19 @@ get_fishing_beneficiaries as ( -- Charger les pavillons bénéficiaires de droit
 vessel_fishing_rights_by_rights_family as ( -- Regrouper les droits de pêche par famille de droits selon les droits les plus favorables (UNION des droits)
     select
         pz.vessel_id,
-        pz.position_id, 
+        pz.position_id,
         dz_ben.zone_rights_family,
         array_agg(pz.zone_id) filter (where pz.zone_id is not NULL) as family_zone_ids,
         array_agg(pz.zone_category) filter (where pz.zone_category is not NULL) as family_zone_categories,
         array_agg(pz.zone_sub_category) filter (where pz.zone_sub_category is not NULL) as family_zone_sub_categories,
 
         -- Concatène les flags distincts des zones de la famille de droits (permissif)
-        utils.array_concat_uniq_agg(dz_ben.zone_beneficiaries) as family_zone_beneficiaries 
+        utils.array_concat_uniq_agg(dz_ben.zone_beneficiaries) as family_zone_beneficiaries
 
     from pos_w_zones as pz
     left join get_fishing_beneficiaries as dz_ben on pz.zone_id = dz_ben.zone_id
     -- On ne conserve que les positions en zone
-	where pz.zone_id is not NULL
+    where pz.zone_id is not NULL
     group by pz.vessel_id, pz.position_id, dz_ben.zone_rights_family
 ),
 
@@ -228,7 +249,7 @@ evaluate_fishing_rights_for_position as (
 ),
 
 position_and_position_prev as ( --Récupération de la position précédente pour création du segment
-    select 
+    select
         pos_w_r.*,
         --pos_w_r_prev.position_id as position_id_prev,
         pos_w_r_prev.position_timestamp as position_timestamp_prev,
@@ -239,7 +260,7 @@ position_and_position_prev as ( --Récupération de la position précédente pou
         pos_w_r_prev.excursion_end_position_timestamp as excursion_end_position_timestamp_prev,
         pos_w_r_prev.excursion_status as excursion_status_prev,
         pos_w_r_prev.fishing_rights as fishing_rights_prev,
-		pos_w_r_prev.flags_with_fishing_rights_on_position as flags_with_fishing_rights_on_position_prev,
+        pos_w_r_prev.flags_with_fishing_rights_on_position as flags_with_fishing_rights_on_position_prev,
         pos_w_r_prev.zone_ids as zone_ids_prev,
         pos_w_r_prev.zone_categories as zone_categories_prev,
         pos_w_r_prev.zone_sub_categories as zone_sub_categories_prev,
@@ -253,14 +274,15 @@ position_and_position_prev as ( --Récupération de la position précédente pou
         on pos_w_r.position_id_prev = pos_w_r_prev.position_id
         and pos_w_r.excursion_id = pos_w_r_prev.excursion_id
     where pos_w_r.position_id_prev is not NULL -- On ne garde que les positions pour lesquelles on a une position précédente
+        and pos_w_r.is_in_batch -- Un segment par arrivée du batch
 ),
 
 segment_construction as (
     select
         concat(excursion_id, '_endat_', position_id ) as segment_id,
         excursion_id,
-		excursion_id_prev,
-		vessel_id,
+        excursion_id_prev,
+        vessel_id,
         position_id,
         position_id_prev,
         position_timestamp,
@@ -281,10 +303,10 @@ segment_construction as (
         position_rot,
         position_rot_prev,
         is_last_position,
-        case 
+        case
         when round(coalesce(extract(epoch from position_timestamp - position_timestamp_prev), 0)::numeric,0) between 0.1 and 1800 -- 30 minutes
             then 'AT_SEA'
-            else 'DEFAULT_AIS' 
+            else 'DEFAULT_AIS'
         end as segment_type,
         st_makeline(
             position_point_prev,
@@ -310,16 +332,16 @@ segment_construction as (
         'Territorial seas' = any(zone_categories_prev) as was_in_territorial_waters_prev,
 
         vessel_flag,
-		flags_with_fishing_rights_on_position,
-		fishing_rights,
-	
-		vessel_flag_prev,
-		flags_with_fishing_rights_on_position_prev,
-		fishing_rights_prev,
-        coalesce( fishing_rights = 'excluded', FALSE) as is_in_zone_with_no_fishing_rights,
-		coalesce( fishing_rights_prev = 'excluded', FALSE) as was_in_zone_with_no_fishing_rights_prev
+        flags_with_fishing_rights_on_position,
+        fishing_rights,
 
-    from position_and_position_prev 
+        vessel_flag_prev,
+        flags_with_fishing_rights_on_position_prev,
+        fishing_rights_prev,
+        coalesce( fishing_rights = 'excluded', FALSE) as is_in_zone_with_no_fishing_rights,
+        coalesce( fishing_rights_prev = 'excluded', FALSE) as was_in_zone_with_no_fishing_rights_prev
+
+    from position_and_position_prev
     where position_timestamp_prev is not null -- On ne garde que les positions pour lesquelles on a une position précédente
 ),
 
